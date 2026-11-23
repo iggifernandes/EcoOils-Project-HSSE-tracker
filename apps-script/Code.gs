@@ -1,4 +1,4 @@
-// CODE.GS VERSION 3.1 - 2026-11-14 (one-time-code sign-in for everyone who opens the tracker; code email marked no-reply; paste this whole file, then Deploy > Manage deployments > pencil > New version)
+// CODE.GS VERSION 4.0 - 2026-11-23 (email + PIN sign-in, view-only for the two EcoOils domains, owner full access 60 days / others 30, Access tab; paste this whole file, then Deploy > Manage deployments > pencil > New version)
 /**
  * Mentari HSSE Tracker — Google Sheets backend
  * ---------------------------------------------
@@ -65,23 +65,25 @@ function _mgrPassOk(pw) {
 }
 function _sixDigits() { return ("000000" + (parseInt(Utilities.getUuid().replace(/-/g, "").slice(0, 8), 16) % 1000000)).slice(-6); }
 
-// ================= v3.0: viewer sign-in (everyone who opens the tracker) =================
-// Only @ecooils.com.my / @ecooils.co.id addresses (plus the owner's own) can get a 6-digit code by email.
-// Every code request, sign-in and page open is written to the "AccessLog" tab (only people who can edit this Sheet can see it).
-// Viewers never see who else opened the tracker. The page itself is encrypted; the key is released only to a signed-in viewer.
+// ================= v4.0: sign-in with email + PIN, roles, and the Access tab =================
+// • Anyone with an @ecooils.com.my or @ecooils.co.id address can sign in and VIEW.
+// • OWNERS (below) have full access and stay signed in 60 days. Everyone else stays signed in 30 days.
+// • First time, or "Forgot PIN": a 6-digit code is emailed, then the person sets a 6-digit PIN. After that: email + PIN.
+// • The "Access" tab of this Sheet (also managed from the tracker's Access screen) gives extra people extra rights:
+//     View | Log month (submit weeks for approval) | Publish (their saves go live, approve/reject) | Manage access
+//   Untick View to block a person. An address outside the two domains can be added there too.
+// • Every code request, sign-in and page open is written to the "AccessLog" tab.
 var VIEW_DOMAINS = ["ecooils.com.my", "ecooils.co.id"];
-var VIEW_EXTRA = ["iggifernandes@gmail.com"];   // owner's own address (remove if not wanted)
-var SESSION_DAYS = 14;                          // a device stays signed in this long, then asks for a new code
-var CODE_MINUTES = 10;                          // a code is valid this long
+var OWNERS = ["ignatius.ambrosio@ecooils.com.my", "iggifernandes@gmail.com"];   // full access, 60 days. The Gmail address is a spare way in if the company mailbox cannot receive codes.
+var OWNER_DAYS = 60, USER_DAYS = 30;
+var CODE_MINUTES = 10;                          // an emailed code is valid this long
+var PIN_LEN = 6, PIN_TRIES = 5;                 // wrong PINs allowed before the person must use a new emailed code
+var TRACKER_URL = "https://iggifernandes.github.io/EcoOils-Project-HSSE-tracker/";
 var APP_KEY_B64 = "";                           // filled in ONLY in the copy that is pasted into Apps Script (blank in the public repo copy)
-var ACCESS_LOG = "AccessLog", ACCESS_SUMMARY = "AccessSummary", BLOCKED_SHEET = "Blocked";
+var ACCESS_LOG = "AccessLog", ACCESS_SUMMARY = "AccessSummary", BLOCKED_SHEET = "Blocked", ACCESS_SHEET = "Access";
 
 function _normEmail(v) { return String(v || "").trim().toLowerCase(); }
-function _allowedEmail(em) {
-  if (!/^[a-z0-9._%+'\-]{1,64}@[a-z0-9.\-]{3,80}$/.test(em)) return false;
-  if (VIEW_EXTRA.indexOf(em) !== -1) return true;
-  return VIEW_DOMAINS.indexOf(em.split("@")[1]) !== -1;
-}
+function _validEmail(em) { return /^[a-z0-9._%+'\-]{1,64}@[a-z0-9.\-]{3,80}$/.test(em); }
 function _safeEq(a, b) {
   a = String(a); b = String(b);
   if (a.length !== b.length) return false;
@@ -89,6 +91,55 @@ function _safeEq(a, b) {
   for (var i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
 }
+function _isOwner(em) { return OWNERS.indexOf(em) !== -1; }
+
+// ---- the Access tab: Email | View | Log month | Publish | Manage access | Added | Note ----
+function _accessSheet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(ACCESS_SHEET);
+  if (sh) return sh;
+  sh = ss.insertSheet(ACCESS_SHEET);
+  sh.getRange(1, 1, 1, 7).setValues([["Email", "View", "Log month", "Publish", "Manage access", "Added", "Note"]]).setFontWeight("bold");
+  sh.setFrozenRows(1);
+  sh.setColumnWidth(1, 300); sh.setColumnWidth(6, 150); sh.setColumnWidth(7, 300);
+  var seed = LOGGER_WHITELIST.map(function (e) { return [e, true, true, false, false, new Date(), "migrated from the old logger list"]; });
+  if (seed.length) {
+    sh.getRange(2, 1, seed.length, 7).setValues(seed);
+    sh.getRange(2, 2, seed.length, 4).insertCheckboxes();
+    sh.getRange(2, 2, seed.length, 4).setValues(seed.map(function (r) { return [r[1], r[2], r[3], r[4]]; }));
+  }
+  return sh;
+}
+function _accessMap() {
+  var cache = CacheService.getScriptCache(), raw = cache.get("acc");
+  if (raw === null || raw === undefined) {
+    var map = {};
+    try {
+      var sh = _accessSheet();
+      if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r) {
+        var em = _normEmail(r[0]);
+        if (em) map[em] = { v: r[1] === true, l: r[2] === true, p: r[3] === true, m: r[4] === true };
+      });
+    } catch (e) {}
+    raw = JSON.stringify(map);
+    cache.put("acc", raw, 60);
+  }
+  return JSON.parse(raw);
+}
+function _perms(em) {
+  em = _normEmail(em);
+  if (!_validEmail(em)) return { view: false, log: false, publish: false, manage: false };
+  if (_isOwner(em)) return { view: true, log: true, publish: true, manage: true, owner: true };
+  var row = _accessMap()[em];
+  if (row) return { view: row.v, log: row.l || row.p, publish: row.p, manage: row.m };
+  if (VIEW_DOMAINS.indexOf(em.split("@")[1]) !== -1) return { view: true, log: false, publish: false, manage: false };
+  return { view: false, log: false, publish: false, manage: false };
+}
+function _me(em) {
+  var p = _perms(em);
+  return { email: em, view: p.view, log: p.log, publish: p.publish, manage: p.manage, days: _isOwner(em) ? OWNER_DAYS : USER_DAYS };
+}
+function _allowedEmail(em) { return _validEmail(em) && _perms(em).view; }
+
 function _secret() {
   var p = _props(), s = p.getProperty("VIEW_SECRET");
   if (!s) { s = Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid(); p.setProperty("VIEW_SECRET", s); }
@@ -97,10 +148,11 @@ function _secret() {
 function _epoch() { return _props().getProperty("VIEW_EPOCH") || "1"; }
 function _sign(payload) { return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, _secret())); }
 function _mkToken(email) {
-  var payload = email + "|" + (Date.now() + SESSION_DAYS * 86400000) + "|" + _epoch();
+  var days = _isOwner(email) ? OWNER_DAYS : USER_DAYS;
+  var payload = email + "|" + (Date.now() + days * 86400000) + "|" + _epoch();
   return Utilities.base64EncodeWebSafe(Utilities.newBlob(payload).getBytes()) + "." + _sign(payload);
 }
-function _readToken(tok) {   // -> the signed-in email, or "" when the token is missing, tampered, expired, revoked or blocked
+function _readToken(tok) {   // -> the signed-in email, or "" when the token is missing, tampered, expired, revoked, blocked or the person's View was removed
   try {
     var parts = String(tok || "").split(".");
     if (parts.length !== 2) return "";
@@ -126,6 +178,16 @@ function _blocked(email) {
   return JSON.parse(raw).indexOf(email) !== -1;
 }
 function _gateOn() { return _props().getProperty("GATE_ON") === "1"; }
+
+// what a signed-in person may do: need = "view" | "log" | "publish" | "manage"
+function _actor(body, need) {
+  if (!_gateOn()) return { legacy: true };
+  var em = _readToken(body.t);
+  if (!em) return { err: { ok: false, auth: false, error: "Sign in required" } };
+  var p = _perms(em);
+  if (!(need === "view" ? p.view : p[need])) return { err: { ok: false, error: "Your access does not include this." } };
+  return { email: em };
+}
 
 // ---- access log (Time | Email | Event | Device / note) ----
 function _logSheet() {
@@ -161,10 +223,29 @@ function _logRejected(email, note) {
   _log(String(email || "").slice(0, 80), "REJECTED", note);
 }
 
+// ---- PIN ----
+function _pinHas(email) { return !!_props().getProperty("PIN_H_" + email); }
+function _pinSet(email, pin) {
+  var salt = Utilities.getUuid(), o = {};
+  o["PIN_S_" + email] = salt; o["PIN_H_" + email] = _hash(salt, pin);
+  _props().setProperties(o);
+  CacheService.getScriptCache().remove("pin_fail_" + email);
+}
+function _session(email) { return { ok: true, token: _mkToken(email), key: APP_KEY_B64, me: _me(email) }; }
+
 // ---- sign-in steps ----
+var NO_ACCESS = "This address does not have access to this tracker. Use your @ecooils.com.my or @ecooils.co.id email.";
+// step 1: is this address allowed, and does the person already have a PIN?
+function _viewStart(email, ua) {
+  email = _normEmail(email);
+  if (!_allowedEmail(email)) { _logRejected(email, "not an allowed address"); return { ok: false, error: NO_ACCESS }; }
+  if (_blocked(email)) { _log(email, "BLOCKED", "sign-in start"); return { ok: true, hasPin: false }; }
+  return { ok: true, hasPin: _pinHas(email) };
+}
+// emails a 6-digit code (first sign-in, or forgotten PIN)
 function _viewRequest(email, ua) {
   email = _normEmail(email);
-  if (!_allowedEmail(email)) { _logRejected(email, "not an allowed address"); return { ok: false, error: "Only @ecooils.com.my and @ecooils.co.id addresses can open this tracker." }; }
+  if (!_allowedEmail(email)) { _logRejected(email, "not an allowed address"); return { ok: false, error: NO_ACCESS }; }
   if (!APP_KEY_B64) return { ok: false, error: "The tracker is not fully set up yet (server key missing)." };
   if (_blocked(email)) { _log(email, "BLOCKED", "code request"); return { ok: true }; }   // same reply as a normal send
   var cache = CacheService.getScriptCache(), rk = "otp_rl_" + email, ck = "otp_cd_" + email, n = Number(cache.get(rk) || 0);
@@ -178,8 +259,8 @@ function _viewRequest(email, ua) {
   try {
     MailApp.sendEmail({
       to: email,
-      subject: "HSSE Performance Tracker - your access code " + code,
-      body: "Your access code is " + code + "\n\nIt is valid for " + CODE_MINUTES + " minutes and can be used once. Enter it on the tracker sign-in page.\n\nIf you did not ask for this code, ignore this email - nobody can open the tracker without it.\n\nThis is an automatic message. Please do not reply - this mailbox is not monitored.",
+      subject: "HSSE Performance Tracker - your code " + code,
+      body: "Your code is " + code + "\n\nIt is valid for " + CODE_MINUTES + " minutes and can be used once. Enter it on the tracker sign-in page, then choose a " + PIN_LEN + "-digit PIN. Next time you only need your email and PIN.\n\nIf you did not ask for this code, ignore this email - nobody can open the tracker without it.\n\nThis is an automatic message. Please do not reply - this mailbox is not monitored.",
       name: "EcoOils HSSE Tracker (no reply)",
       noReply: true
     });
@@ -191,10 +272,13 @@ function _viewRequest(email, ua) {
   _log(email, "CODE_SENT", ua);
   return { ok: true };
 }
-function _viewVerify(email, code, ua) {
+// step 2 (first time / forgot PIN): the emailed code + the new PIN
+function _viewSetPin(email, code, pin, ua) {
   email = _normEmail(email);
   var bad = { ok: false, error: "Code expired or incorrect. Request a new one." }, cache = CacheService.getScriptCache(), k = "otp_" + email;
   if (!_allowedEmail(email) || _blocked(email) || !APP_KEY_B64) { _logRejected(email, "sign-in attempt"); return bad; }
+  pin = String(pin || "");
+  if (!/^\d+$/.test(pin) || pin.length !== PIN_LEN) return { ok: false, error: "The PIN must be exactly " + PIN_LEN + " digits." };
   var raw = cache.get(k);
   if (!raw) { _log(email, "LOGIN_FAIL", "no active code"); return bad; }
   var o = JSON.parse(raw);
@@ -206,15 +290,85 @@ function _viewVerify(email, code, ua) {
     return bad;
   }
   cache.remove(k);
+  _pinSet(email, pin);
+  _log(email, "PIN_SET", "new PIN chosen");
   _log(email, "LOGIN_OK", ua);
-  return { ok: true, token: _mkToken(email), key: APP_KEY_B64 };
+  return _session(email);
+}
+// normal sign-in: email + PIN
+function _viewLogin(email, pin, ua) {
+  email = _normEmail(email);
+  var bad = { ok: false, error: "Incorrect PIN." }, cache = CacheService.getScriptCache(), fk = "pin_fail_" + email;
+  if (!_allowedEmail(email) || _blocked(email) || !APP_KEY_B64) { _logRejected(email, "sign-in attempt"); return bad; }
+  var fails = Number(cache.get(fk) || 0);
+  if (fails >= PIN_TRIES) { _log(email, "LOGIN_FAIL", "locked after wrong PINs"); return { ok: false, locked: true, error: "Too many wrong PINs. Use \"Forgot PIN\" to get a new code." }; }
+  var p = _props(), h = p.getProperty("PIN_H_" + email);
+  if (!h) return { ok: false, nopin: true, error: "No PIN set yet. Use \"Forgot PIN\" to get a code and choose one." };
+  if (!_safeEq(_hash(p.getProperty("PIN_S_" + email), String(pin || "")), h)) {
+    cache.put(fk, String(fails + 1), 900);
+    _log(email, "LOGIN_FAIL", "wrong PIN (" + (fails + 1) + "/" + PIN_TRIES + ")");
+    return { ok: false, left: Math.max(0, PIN_TRIES - fails - 1), error: "Incorrect PIN." };
+  }
+  cache.remove(fk);
+  _log(email, "LOGIN_OK", ua);
+  return _session(email);
 }
 function _viewOpen(token, ua) {
   var em = _readToken(token);
   if (!em) return { ok: false, auth: false, error: "Sign in required" };
   if (!APP_KEY_B64) return { ok: false, error: "The tracker is not fully set up yet (server key missing)." };
   _log(em, "OPEN", ua);
-  return { ok: true, key: APP_KEY_B64 };
+  return { ok: true, key: APP_KEY_B64, me: _me(em) };
+}
+
+// ---- Access screen (needs "Manage access") ----
+function _accessList() {
+  var rows = [], sh = _accessSheet();
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r) {
+    var em = _normEmail(r[0]);
+    if (em) rows.push({ email: em, view: r[1] === true, log: r[2] === true, publish: r[3] === true, manage: r[4] === true, added: r[5] instanceof Date ? r[5].toISOString() : String(r[5] || ""), note: String(r[6] || "") });
+  });
+  return { ok: true, rows: rows, owners: OWNERS.slice(), domains: VIEW_DOMAINS.slice(), ownerDays: OWNER_DAYS, userDays: USER_DAYS };
+}
+function _accessSave(actor, e) {
+  var em = _normEmail(e && e.email);
+  if (!_validEmail(em)) return { ok: false, error: "Enter a valid email address." };
+  if (_isOwner(em)) return { ok: false, error: "That is an owner address - it always has full access." };
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sh = _accessSheet(), last = sh.getLastRow(), row = -1;
+    if (last > 1) { var emails = sh.getRange(2, 1, last - 1, 1).getValues(); for (var i = 0; i < emails.length; i++) if (_normEmail(emails[i][0]) === em) { row = i + 2; break; } }
+    var vals = [e.view === true, e.log === true, e.publish === true, e.manage === true];
+    var isNew = row === -1;
+    if (isNew) { row = last + 1; sh.getRange(row, 1).setValue(em); sh.getRange(row, 6).setValue(new Date()); sh.getRange(row, 2, 1, 4).insertCheckboxes(); }
+    sh.getRange(row, 2, 1, 4).setValues([vals]);
+    if (e.note !== undefined) sh.getRange(row, 7).setValue(String(e.note).slice(0, 120));
+    CacheService.getScriptCache().remove("acc");
+  } finally { lock.releaseLock(); }
+  _log(actor, "ACCESS_SET", em + " -> " + ["view", "log", "publish", "manage"].filter(function (k, i) { return [e.view, e.log, e.publish, e.manage][i] === true; }).join("+"));
+  var mailed = false;
+  if (e.notify === true && e.view === true && MailApp.getRemainingDailyQuota() > 3) {
+    try {
+      var what = ["view the tracker"].concat(e.log === true || e.publish === true ? ["log month data"] : []).concat(e.publish === true ? ["publish and approve"] : []).concat(e.manage === true ? ["manage access"] : []);
+      MailApp.sendEmail({ to: em, subject: "You now have access to the HSSE Performance Tracker",
+        body: "You can " + what.join(", ") + ".\n\nOpen: " + TRACKER_URL + "\n\nSign in with this email address. The first time you will get a code by email and then choose a " + PIN_LEN + "-digit PIN.\n\nThis is an automatic message. Please do not reply - this mailbox is not monitored.",
+        name: "EcoOils HSSE Tracker (no reply)", noReply: true });
+      mailed = true;
+    } catch (x) { _log(em, "MAIL_FAIL", "access notice"); }
+  }
+  return { ok: true, mailed: mailed };
+}
+function _accessRemove(actor, email) {
+  var em = _normEmail(email);
+  if (_isOwner(em)) return { ok: false, error: "Owner addresses cannot be removed." };
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sh = _accessSheet(), last = sh.getLastRow();
+    for (var i = last; i >= 2; i--) if (_normEmail(sh.getRange(i, 1).getValue()) === em) sh.deleteRow(i);
+    CacheService.getScriptCache().remove("acc");
+  } finally { lock.releaseLock(); }
+  _log(actor, "ACCESS_REMOVED", em);
+  return { ok: true };
 }
 
 // ---- Logger access codes: one salted-hash code per logger. "Forgot access code?" emails a NEW code to the manager (MANAGER_RESET_EMAIL), who passes it on. ----
@@ -239,6 +393,9 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu("HSSE Tracker")
     .addItem("Set manager code", "menuSetManagerCode")
     .addItem("Set a logger's access code", "menuSetLoggerCode")
+    .addSeparator()
+    .addItem("Open Access tab", "menuOpenAccess")
+    .addItem("Reset someone's PIN", "menuResetPin")
     .addSeparator()
     .addItem("Require sign-in code: turn ON", "menuGateOn")
     .addItem("Require sign-in code: turn OFF", "menuGateOff")
@@ -289,6 +446,16 @@ function menuSignOutAll() {
   _log("(all)", "SIGNED_OUT", "everyone signed out from the menu");
   SpreadsheetApp.getUi().alert("Everyone has been signed out. Each person needs a new code next time.");
 }
+function menuOpenAccess() { var sh = _accessSheet(); SpreadsheetApp.getActiveSpreadsheet().setActiveSheet(sh); }
+function menuResetPin() {
+  var ui = SpreadsheetApp.getUi(), r = ui.prompt("Reset someone's PIN", "Email address. They will be asked for a new emailed code and can then choose a new PIN:", ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var em = _normEmail(r.getResponseText());
+  var p = _props(); p.deleteProperty("PIN_H_" + em); p.deleteProperty("PIN_S_" + em);
+  CacheService.getScriptCache().remove("pin_fail_" + em);
+  _log("(menu)", "PIN_RESET", em);
+  ui.alert("Done. " + em + " will get a code by email next time and choose a new PIN.");
+}
 function menuOpenLog() { var sh = _logSheet(); SpreadsheetApp.getActiveSpreadsheet().setActiveSheet(sh); }
 
 // Run this ONCE from the editor (Run > authorizeMail > Allow). It also sends a test email to MANAGER_RESET_EMAIL.
@@ -311,7 +478,7 @@ function _sheet(name) {
   return sh;
 }
 // Optional: run once from the editor to create both tabs straight away.
-function setup() { _sheet(LIVE_SHEET); _sheet(PENDING_SHEET); _logSheet(); _secret(); }
+function setup() { _sheet(LIVE_SHEET); _sheet(PENDING_SHEET); _logSheet(); _accessSheet(); _secret(); }
 
 function _json(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -410,9 +577,20 @@ function doPost(e) {
     var body = JSON.parse(e.postData.contents || "{}");
     var action = body.action;
 
+    if (action === "viewStart") return _json(_viewStart(body.email, body.ua));
     if (action === "viewRequest") return _json(_viewRequest(body.email, body.ua));
-    if (action === "viewVerify") return _json(_viewVerify(body.email, body.code, body.ua));
+    if (action === "viewSetPin") return _json(_viewSetPin(body.email, body.code, body.pin, body.ua));
+    if (action === "viewLogin") return _json(_viewLogin(body.email, body.pin, body.ua));
     if (action === "viewOpen") return _json(_viewOpen(body.t, body.ua));
+    if (action === "viewMe") { var me0 = _readToken(body.t); return _json(me0 ? { ok: true, me: _me(me0) } : { ok: false, auth: false, error: "Sign in required" }); }
+    if (action === "accessList" || action === "accessSave" || action === "accessRemove") {
+      var ma = _actor(body, "manage");
+      if (ma.legacy) return _json({ ok: false, error: "Unknown action" });
+      if (ma.err) return _json(ma.err);
+      if (action === "accessList") return _json(_accessList());
+      if (action === "accessSave") return _json(_accessSave(ma.email, body.entry));
+      return _json(_accessRemove(ma.email, body.email));
+    }
     if (action === "viewSignout") { var so = _readToken(body.t); if (so) _log(so, "SIGNED_OUT", "by the user"); return _json({ ok: true }); }
     // everything below needs a signed-in viewer once the sign-in code is switched on
     if (_gateOn() && !_readToken(body.t)) return _json({ ok: false, auth: false, error: "Sign in required" });
@@ -423,8 +601,10 @@ function doPost(e) {
     }
 
     if (action === "submit") {
-      var email = (body.email || "").trim().toLowerCase();
-      if (LOGGER_WHITELIST.indexOf(email) === -1 || !_loggerPassOk(email, body.password)) {
+      var sa = _actor(body, "log");
+      if (sa.err) return _json(sa.err);
+      var email = sa.legacy ? (body.email || "").trim().toLowerCase() : sa.email;
+      if (sa.legacy && (LOGGER_WHITELIST.indexOf(email) === -1 || !_loggerPassOk(email, body.password))) {
         return _json({ ok: false, error: "Invalid credentials" });
       }
       var pending = _sheet(PENDING_SHEET);
@@ -441,8 +621,10 @@ function doPost(e) {
     }
 
     if (action === "getDraft") {
-      var gEmail = (body.email || "").trim().toLowerCase();
-      if (LOGGER_WHITELIST.indexOf(gEmail) === -1 || !_loggerPassOk(gEmail, body.password)) {
+      var ga = _actor(body, "log");
+      if (ga.err) return _json(ga.err);
+      var gEmail = ga.legacy ? (body.email || "").trim().toLowerCase() : ga.email;
+      if (ga.legacy && (LOGGER_WHITELIST.indexOf(gEmail) === -1 || !_loggerPassOk(gEmail, body.password))) {
         return _json({ ok: false, error: "Invalid credentials" });
       }
       var pendingG = _sheet(PENDING_SHEET);
@@ -455,8 +637,9 @@ function doPost(e) {
     }
 
     if (action === "listPending") {
-      var mEmail = (body.email || "").trim().toLowerCase();
-      if (mEmail !== MANAGER_EMAIL || !_mgrPassOk(body.password)) {
+      var la = _actor(body, "publish");
+      if (la.err) return _json(la.err);
+      if (la.legacy && ((body.email || "").trim().toLowerCase() !== MANAGER_EMAIL || !_mgrPassOk(body.password))) {
         return _json({ ok: false, error: "Invalid credentials" });
       }
       var pendingSheet = _sheet(PENDING_SHEET);
@@ -483,8 +666,10 @@ function doPost(e) {
     }
 
     if (action === "upsertLive") {
-      var uEmail = (body.email || "").trim().toLowerCase();
-      if (uEmail !== MANAGER_EMAIL || !_mgrPassOk(body.password)) {
+      var ua2 = _actor(body, "publish");
+      if (ua2.err) return _json(ua2.err);
+      var uEmail = ua2.legacy ? (body.email || "").trim().toLowerCase() : ua2.email;
+      if (ua2.legacy && (uEmail !== MANAGER_EMAIL || !_mgrPassOk(body.password))) {
         return _json({ ok: false, error: "Invalid credentials" });
       }
       var liveSheetU = _sheet(LIVE_SHEET);
@@ -504,8 +689,10 @@ function doPost(e) {
     }
 
     if (action === "approve" || action === "reject") {
-      var mEmail2 = (body.email || "").trim().toLowerCase();
-      if (mEmail2 !== MANAGER_EMAIL || !_mgrPassOk(body.password)) {
+      var aa = _actor(body, "publish");
+      if (aa.err) return _json(aa.err);
+      var mEmail2 = aa.legacy ? (body.email || "").trim().toLowerCase() : aa.email;
+      if (aa.legacy && (mEmail2 !== MANAGER_EMAIL || !_mgrPassOk(body.password))) {
         return _json({ ok: false, error: "Invalid credentials" });
       }
       var pendingSheet2 = _sheet(PENDING_SHEET);
@@ -548,6 +735,8 @@ function doPost(e) {
       matchingRows.forEach(function (rowNum) { pendingSheet2.deleteRow(rowNum); });
       return _json({ ok: true });
     }
+
+    if (_gateOn() && (action === "loggerCheck" || action === "loggerForgot" || action === "mgrCheck" || action === "mgrForgot" || action === "mgrReset")) return _json({ ok: false, error: "Unknown action" });
 
     if (action === "loggerCheck") {
       var lce = (body.email || "").trim().toLowerCase();

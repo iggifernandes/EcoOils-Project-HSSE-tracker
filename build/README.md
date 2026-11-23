@@ -1,8 +1,10 @@
 # Protected tracker - how it works
 
 * `index.html` (what people open) = a small sign-in page + the real tracker **encrypted** (gzip + AES-256-GCM).
-* Sign-in: the person types their @ecooils.com.my / @ecooils.co.id email, receives a 6-digit code (Apps Script `Code.gs`, MailApp),
-  types it, and the server returns a signed session token (14 days) **and the decryption key**. The key is never stored in the page.
+* Sign-in (v4.35 / Code.gs v4.0): email + 6-digit PIN. First time or "Forgot PIN": a 6-digit code is emailed, then the person sets the PIN.
+  The server returns a signed session (60 days for the owners listed in `OWNERS`, 30 days for everyone else) **and the decryption key**. The key is never stored in the page.
+* Rights: any @ecooils.com.my / @ecooils.co.id address = view only. The `Access` tab of the Sheet (or the Access screen in the tracker, owners/Manage only)
+  adds people and ticks View / Log month / Publish / Manage access. Owners always have everything.
 * Every code request, sign-in and page open is logged in the Google Sheet tab `AccessLog` (tab `AccessSummary` = per person).
   Viewers cannot see who else opened the tracker. Block someone: add their email to the `Blocked` tab. Sign everyone out: Sheet menu.
 * The key is `build/secrets/app.key` (NOT in git) and the same value is `APP_KEY_B64` in the deployed Code.gs (blank in the repo copy).

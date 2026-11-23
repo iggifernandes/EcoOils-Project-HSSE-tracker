@@ -49,10 +49,21 @@ input.code{font-size:26px;letter-spacing:.5em;text-align:center;padding-left:.5e
     <p class="sub" data-t="sub"></p>
     <form id="f-email" novalidate>
       <label for="em" data-t="emailLabel"></label>
-      <input id="em" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" required>
+      <input id="em" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" required>
       <p class="hint" data-t="emailHint"></p>
-      <button class="btn" id="b-send" type="submit" data-t="send"></button>
+      <button class="btn" id="b-next" type="submit" data-t="next"></button>
     </form>
+  </section>
+
+  <section id="s-pin" hidden>
+    <p class="sub"><b id="to1"></b></p>
+    <form id="f-pin" novalidate>
+      <label for="pn" data-t="pinLabel"></label>
+      <input id="pn" class="code" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" pattern="[0-9]*" placeholder="······">
+      <p class="hint">&nbsp;</p>
+      <button class="btn" id="b-in" type="submit" data-t="signin"></button>
+    </form>
+    <div class="row"><button class="link" id="b-forgot" type="button" data-t="forgot"></button><button class="link" id="b-other1" type="button" data-t="other"></button></div>
   </section>
 
   <section id="s-code" hidden>
@@ -61,6 +72,12 @@ input.code{font-size:26px;letter-spacing:.5em;text-align:center;padding-left:.5e
       <label for="cd" data-t="codeLabel"></label>
       <input id="cd" class="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="······">
       <p class="hint" data-t="checkSpam"></p>
+      <label for="np" data-t="newPin"></label>
+      <input id="np" class="code" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" pattern="[0-9]*" placeholder="······">
+      <p class="hint" style="margin-bottom:10px"></p>
+      <label for="np2" data-t="newPin2"></label>
+      <input id="np2" class="code" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" pattern="[0-9]*" placeholder="······">
+      <p class="hint" data-t="pinHint"></p>
       <button class="btn" id="b-open" type="submit" data-t="open"></button>
     </form>
     <div class="row"><button class="link" id="b-resend" type="button"></button><button class="link" id="b-other" type="button" data-t="other"></button></div>
@@ -82,9 +99,9 @@ input.code{font-size:26px;letter-spacing:.5em;text-align:center;padding-left:.5e
   var API = "__API__", KEY = "hsse-view-token", LK = "hsse-lang";
   var $ = function (id) { return document.getElementById(id); };
   var S = {
-    en: { title: "HSSE Performance", sub: "Sign in with your EcoOils email. We will send you a one-time code.", emailLabel: "Work email", emailHint: "Only @ecooils.com.my and @ecooils.co.id addresses can open this tracker.", send: "Send code", sending: "Sending…", sentTo: "A 6-digit code was sent to", checkSpam: "Check your inbox and spam folder. The code is valid for 10 minutes.", codeLabel: "Access code", open: "Open tracker", checking: "Checking…", resend: "Send a new code", resendIn: "New code in {n}s", other: "Use a different email", again: "A code was sent a moment ago. Please check your inbox.", net: "Cannot reach the server. Check your connection and try again.", retry: "Try again", loading: "Opening…", domain: "Please use your @ecooils.com.my or @ecooils.co.id email.", bad: "The code is incorrect or has expired. Request a new one.", privacy: "Each visit is recorded for security. Other users cannot see who has opened the tracker.", old: "Please update your browser to open the tracker.", sent: "Code sent. Check your inbox." },
-    id: { title: "HSSE Performance", sub: "Masuk dengan email EcoOils Anda. Kami akan mengirim kode sekali pakai.", emailLabel: "Email kerja", emailHint: "Hanya alamat @ecooils.com.my dan @ecooils.co.id yang dapat membuka tracker ini.", send: "Kirim kode", sending: "Mengirim…", sentTo: "Kode 6 digit telah dikirim ke", checkSpam: "Periksa kotak masuk dan folder spam. Kode berlaku 10 menit.", codeLabel: "Kode akses", open: "Buka tracker", checking: "Memeriksa…", resend: "Kirim kode baru", resendIn: "Kode baru dalam {n} dtk", other: "Gunakan email lain", again: "Kode baru saja dikirim. Silakan periksa kotak masuk.", net: "Tidak dapat menghubungi server. Periksa koneksi Anda dan coba lagi.", retry: "Coba lagi", loading: "Membuka…", domain: "Gunakan email @ecooils.com.my atau @ecooils.co.id Anda.", bad: "Kode salah atau sudah kedaluwarsa. Minta kode baru.", privacy: "Setiap kunjungan dicatat untuk keamanan. Pengguna lain tidak dapat melihat siapa yang membuka tracker.", old: "Perbarui browser Anda untuk membuka tracker.", sent: "Kode terkirim. Periksa kotak masuk." },
-    ms: { title: "HSSE Performance", sub: "Log masuk dengan emel EcoOils anda. Kami akan menghantar kod sekali guna.", emailLabel: "Emel kerja", emailHint: "Hanya alamat @ecooils.com.my dan @ecooils.co.id boleh membuka tracker ini.", send: "Hantar kod", sending: "Menghantar…", sentTo: "Kod 6 digit telah dihantar ke", checkSpam: "Semak peti masuk dan folder spam. Kod sah selama 10 minit.", codeLabel: "Kod akses", open: "Buka tracker", checking: "Menyemak…", resend: "Hantar kod baharu", resendIn: "Kod baharu dalam {n}s", other: "Gunakan emel lain", again: "Kod baru sahaja dihantar. Sila semak peti masuk.", net: "Tidak dapat menghubungi pelayan. Semak sambungan anda dan cuba lagi.", retry: "Cuba lagi", loading: "Membuka…", domain: "Sila gunakan emel @ecooils.com.my atau @ecooils.co.id anda.", bad: "Kod salah atau telah tamat tempoh. Minta kod baharu.", privacy: "Setiap lawatan direkodkan untuk keselamatan. Pengguna lain tidak dapat melihat siapa yang membuka tracker.", old: "Sila kemas kini pelayar anda untuk membuka tracker.", sent: "Kod dihantar. Semak peti masuk." }
+    en: { next: "Continue", pinLabel: "PIN", signin: "Sign in", forgot: "Forgot PIN / first time", newPin: "Choose a 6-digit PIN", newPin2: "Repeat the PIN", pinHint: "You will use this PIN with your email next time. Never share it.", pinBad: "Incorrect PIN.", pinLeft: "Incorrect PIN. {n} tries left.", pinLocked: "Too many wrong PINs. Tap Forgot PIN to get a new code.", pinMismatch: "The two PINs are not the same.", pinShort: "The PIN must be exactly 6 digits.", noaccess: "This address does not have access to this tracker.", title: "HSSE Performance", sub: "Sign in with your EcoOils email and PIN. First time? We will email you a code to set your PIN.", emailLabel: "Work email", emailHint: "@ecooils.com.my and @ecooils.co.id addresses can view the tracker.", send: "Send code", sending: "Sending…", sentTo: "A 6-digit code was sent to", checkSpam: "Check your inbox and spam folder. The code is valid for 10 minutes.", codeLabel: "Access code", open: "Open tracker", checking: "Checking…", resend: "Send a new code", resendIn: "New code in {n}s", other: "Use a different email", again: "A code was sent a moment ago. Please check your inbox.", net: "Cannot reach the server. Check your connection and try again.", retry: "Try again", loading: "Opening…", domain: "Please use your @ecooils.com.my or @ecooils.co.id email.", bad: "The code is incorrect or has expired. Request a new one.", privacy: "Each visit is recorded for security. Other users cannot see who has opened the tracker.", old: "Please update your browser to open the tracker.", sent: "Code sent. Check your inbox." },
+    id: { next: "Lanjut", pinLabel: "PIN", signin: "Masuk", forgot: "Lupa PIN / pertama kali", newPin: "Pilih PIN 6 digit", newPin2: "Ulangi PIN", pinHint: "Anda akan memakai PIN ini bersama email Anda berikutnya. Jangan bagikan.", pinBad: "PIN salah.", pinLeft: "PIN salah. Sisa {n} kesempatan.", pinLocked: "Terlalu banyak PIN salah. Ketuk Lupa PIN untuk kode baru.", pinMismatch: "Kedua PIN tidak sama.", pinShort: "PIN harus tepat 6 digit.", noaccess: "Alamat ini tidak memiliki akses ke tracker ini.", title: "HSSE Performance", sub: "Masuk dengan email EcoOils dan PIN Anda. Pertama kali? Kami kirim kode ke email untuk membuat PIN.", emailLabel: "Email kerja", emailHint: "Alamat @ecooils.com.my dan @ecooils.co.id dapat melihat tracker.", send: "Kirim kode", sending: "Mengirim…", sentTo: "Kode 6 digit telah dikirim ke", checkSpam: "Periksa kotak masuk dan folder spam. Kode berlaku 10 menit.", codeLabel: "Kode akses", open: "Buka tracker", checking: "Memeriksa…", resend: "Kirim kode baru", resendIn: "Kode baru dalam {n} dtk", other: "Gunakan email lain", again: "Kode baru saja dikirim. Silakan periksa kotak masuk.", net: "Tidak dapat menghubungi server. Periksa koneksi Anda dan coba lagi.", retry: "Coba lagi", loading: "Membuka…", domain: "Gunakan email @ecooils.com.my atau @ecooils.co.id Anda.", bad: "Kode salah atau sudah kedaluwarsa. Minta kode baru.", privacy: "Setiap kunjungan dicatat untuk keamanan. Pengguna lain tidak dapat melihat siapa yang membuka tracker.", old: "Perbarui browser Anda untuk membuka tracker.", sent: "Kode terkirim. Periksa kotak masuk." },
+    ms: { next: "Teruskan", pinLabel: "PIN", signin: "Log masuk", forgot: "Lupa PIN / kali pertama", newPin: "Pilih PIN 6 digit", newPin2: "Ulang PIN", pinHint: "Anda akan menggunakan PIN ini bersama emel anda lain kali. Jangan kongsi.", pinBad: "PIN salah.", pinLeft: "PIN salah. {n} percubaan lagi.", pinLocked: "Terlalu banyak PIN salah. Ketik Lupa PIN untuk kod baharu.", pinMismatch: "Kedua-dua PIN tidak sama.", pinShort: "PIN mesti tepat 6 digit.", noaccess: "Alamat ini tidak mempunyai akses ke tracker ini.", title: "HSSE Performance", sub: "Log masuk dengan emel EcoOils dan PIN anda. Kali pertama? Kami hantar kod ke emel untuk menetapkan PIN.", emailLabel: "Emel kerja", emailHint: "Alamat @ecooils.com.my dan @ecooils.co.id boleh melihat tracker.", send: "Hantar kod", sending: "Menghantar…", sentTo: "Kod 6 digit telah dihantar ke", checkSpam: "Semak peti masuk dan folder spam. Kod sah selama 10 minit.", codeLabel: "Kod akses", open: "Buka tracker", checking: "Menyemak…", resend: "Hantar kod baharu", resendIn: "Kod baharu dalam {n}s", other: "Gunakan emel lain", again: "Kod baru sahaja dihantar. Sila semak peti masuk.", net: "Tidak dapat menghubungi pelayan. Semak sambungan anda dan cuba lagi.", retry: "Cuba lagi", loading: "Membuka…", domain: "Sila gunakan emel @ecooils.com.my atau @ecooils.co.id anda.", bad: "Kod salah atau telah tamat tempoh. Minta kod baharu.", privacy: "Setiap lawatan direkodkan untuk keselamatan. Pengguna lain tidak dapat melihat siapa yang membuka tracker.", old: "Sila kemas kini pelayar anda untuk membuka tracker.", sent: "Kod dihantar. Semak peti masuk." }
   };
   var lang = "en";
   try { lang = localStorage.getItem(LK) || ""; } catch (e) {}
@@ -103,7 +120,7 @@ input.code{font-size:26px;letter-spacing:.5em;text-align:center;padding-left:.5e
       box.appendChild(b);
     });
   }
-  function show(id) { ["s-load", "s-email", "s-code", "s-net"].forEach(function (x) { $(x).hidden = x !== id; }); }
+  function show(id) { ["s-load", "s-email", "s-pin", "s-code", "s-net"].forEach(function (x) { $(x).hidden = x !== id; }); }
   function say(m, err) { var el = $("msg"); el.textContent = m || ""; el.className = "msg" + (err ? " err" : ""); }
   function ua() {
     var u = navigator.userAgent || "", os = /Android/.test(u) ? "Android" : /iPhone|iPad|iPod/.test(u) ? "iOS" : /Windows/.test(u) ? "Windows" : /Mac OS X/.test(u) ? "macOS" : /Linux/.test(u) ? "Linux" : "other";
@@ -115,9 +132,10 @@ input.code{font-size:26px;letter-spacing:.5em;text-align:center;padding-left:.5e
     return fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined })
       .then(function (r) { return r.json(); }).then(function (j) { clearTimeout(to); return j; }, function (e) { clearTimeout(to); throw e; });
   }
+  var keepMe = function (m) { try { if (m) localStorage.setItem("hsse-view-me", JSON.stringify(m)); } catch (e) {} };
   var get = function () { try { return localStorage.getItem(KEY) || ""; } catch (e) { return ""; } };
   var put = function (v) { try { localStorage.setItem(KEY, v); } catch (e) {} };
-  var del = function () { try { localStorage.removeItem(KEY); } catch (e) {} };
+  var del = function () { try { localStorage.removeItem(KEY); localStorage.removeItem("hsse-view-me"); } catch (e) {} };
 
   // ---- decrypt + start the tracker ----
   function b64(s) { var bin = atob(s), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
@@ -136,7 +154,7 @@ input.code{font-size:26px;letter-spacing:.5em;text-align:center;padding-left:.5e
     if (!tok) { showEmail(); return; }
     show("s-load"); say("");
     post({ action: "viewOpen", t: tok, ua: ua() }).then(function (r) {
-      if (r && r.ok && r.key) return launch(r.key);
+      if (r && r.ok && r.key) { keepMe(r.me); return launch(r.key); }
       if (r && r.auth === false) { del(); showEmail(); return; }
       show("s-net"); say((r && r.error) || "", true);
     }).catch(function () { show("s-net"); say(""); });
@@ -145,7 +163,6 @@ input.code{font-size:26px;letter-spacing:.5em;text-align:center;padding-left:.5e
 
   // ---- sign in ----
   var email = "", timer = null, waitLeft = 0;
-  var okDomain = function (e) { return /^[a-z0-9._%+'\-]{1,64}@(ecooils\.com\.my|ecooils\.co\.id)$/.test(e) || /^iggifernandes@gmail\.com$/.test(e); };
   function setResend() {
     var b = $("b-resend");
     if (waitLeft > 0) { b.disabled = true; b.textContent = t("resendIn", waitLeft); } else { b.disabled = false; b.textContent = t("resend"); }
@@ -154,36 +171,69 @@ input.code{font-size:26px;letter-spacing:.5em;text-align:center;padding-left:.5e
     waitLeft = n; setResend(); clearInterval(timer);
     timer = setInterval(function () { waitLeft--; setResend(); if (waitLeft <= 0) clearInterval(timer); }, 1000);
   }
-  function requestCode(fromResend) {
-    var btn = $("b-send"); btn.disabled = true; btn.textContent = t("sending"); say("");
+  var digits = function (el, n) { el.value = el.value.replace(/\D/g, "").slice(0, n); };
+  function sendCode() {
+    say("");
     return post({ action: "viewRequest", email: email, ua: ua() }).then(function (r) {
-      btn.disabled = false; btn.textContent = t("send");
-      if (!r || !r.ok) { say((r && r.error) || t("net"), true); if (fromResend) setResend(); return; }
+      if (!r || !r.ok) { say((r && r.error) || t("net"), true); return false; }
       $("to").textContent = email; show("s-code"); startWait(60);
+      $("cd").value = ""; $("np").value = ""; $("np2").value = "";
       say(r.again ? t("again") : t("sent")); setTimeout(function () { $("cd").focus(); }, 30);
-    }, function () { btn.disabled = false; btn.textContent = t("send"); say(t("net"), true); });
+      return true;
+    }, function () { say(t("net"), true); return false; });
   }
   $("f-email").onsubmit = function (ev) {
     ev.preventDefault();
     email = $("em").value.trim().toLowerCase();
-    if (!okDomain(email)) { say(t("domain"), true); return; }
-    requestCode(false);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { say(t("domain"), true); return; }
+    var b = $("b-next"); b.disabled = true; b.textContent = t("checking"); say("");
+    post({ action: "viewStart", email: email, ua: ua() }).then(function (r) {
+      b.disabled = false; b.textContent = t("next");
+      if (!r || !r.ok) { say(t("noaccess") + " " + t("domain"), true); return; }
+      if (r.hasPin) { $("to1").textContent = email; $("pn").value = ""; show("s-pin"); setTimeout(function () { $("pn").focus(); }, 30); }
+      else { b.disabled = true; sendCode().then(function () { b.disabled = false; }); }
+    }, function () { b.disabled = false; b.textContent = t("next"); say(t("net"), true); });
   };
+  // email + PIN
+  var signing = false;
+  function login() {
+    if (signing) return;
+    var pin = $("pn").value.replace(/\D/g, "");
+    if (pin.length !== 6) return;
+    signing = true; var b = $("b-in"); b.disabled = true; b.textContent = t("checking"); say("");
+    post({ action: "viewLogin", email: email, pin: pin, ua: ua() }).then(function (r) {
+      signing = false; b.disabled = false; b.textContent = t("signin");
+      if (r && r.ok && r.token && r.key) { put(r.token); keepMe(r.me); show("s-load"); return launch(r.key); }
+      $("pn").value = "";
+      if (r && r.locked) say(t("pinLocked"), true);
+      else if (r && r.nopin) { sendCode(); return; }
+      else if (r && typeof r.left === "number") say(t("pinLeft", r.left), true);
+      else say(t("pinBad"), true);
+      $("pn").focus();
+    }).catch(function () { signing = false; b.disabled = false; b.textContent = t("signin"); say(t("net"), true); });
+  }
+  $("f-pin").onsubmit = function (ev) { ev.preventDefault(); login(); };
+  $("pn").oninput = function () { digits(this, 6); if (this.value.length === 6) login(); };
+  $("b-forgot").onclick = function () { sendCode(); };
+  $("b-other1").onclick = function () { show("s-email"); say(""); $("em").focus(); };
+  // emailed code + new PIN
   var verifying = false;
-  function verify() {
+  function setPin() {
     if (verifying) return;
-    var code = $("cd").value.replace(/\D/g, "");
-    if (code.length !== 6) return;
+    var code = $("cd").value.replace(/\D/g, ""), p1 = $("np").value.replace(/\D/g, ""), p2 = $("np2").value.replace(/\D/g, "");
+    if (code.length !== 6) { say(t("bad"), true); return; }
+    if (p1.length !== 6) { say(t("pinShort"), true); return; }
+    if (p1 !== p2) { say(t("pinMismatch"), true); return; }
     verifying = true; var b = $("b-open"); b.disabled = true; b.textContent = t("checking"); say("");
-    post({ action: "viewVerify", email: email, code: code, ua: ua() }).then(function (r) {
+    post({ action: "viewSetPin", email: email, code: code, pin: p1, ua: ua() }).then(function (r) {
       verifying = false; b.disabled = false; b.textContent = t("open");
-      if (r && r.ok && r.token && r.key) { put(r.token); show("s-load"); return launch(r.key); }
-      $("cd").value = ""; say(t("bad"), true); $("cd").focus();
+      if (r && r.ok && r.token && r.key) { put(r.token); keepMe(r.me); show("s-load"); return launch(r.key); }
+      $("cd").value = ""; say((r && r.error && /PIN/.test(r.error) ? t("pinShort") : t("bad")), true); $("cd").focus();
     }).catch(function () { verifying = false; b.disabled = false; b.textContent = t("open"); say(t("net"), true); });
   }
-  $("f-code").onsubmit = function (ev) { ev.preventDefault(); verify(); };
-  $("cd").oninput = function () { this.value = this.value.replace(/\D/g, "").slice(0, 6); if (this.value.length === 6) verify(); };
-  $("b-resend").onclick = function () { requestCode(true); };
+  $("f-code").onsubmit = function (ev) { ev.preventDefault(); setPin(); };
+  ["cd", "np", "np2"].forEach(function (id) { $(id).oninput = function () { digits(this, 6); }; });
+  $("b-resend").onclick = function () { sendCode(); };
   $("b-other").onclick = function () { clearInterval(timer); show("s-email"); say(""); $("em").focus(); };
   $("b-retry").onclick = begin;
 
