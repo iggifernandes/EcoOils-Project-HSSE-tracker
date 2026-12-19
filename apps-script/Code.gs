@@ -1,4 +1,4 @@
-// CODE.GS VERSION 4.0 - 2026-11-23 (email + PIN sign-in, view-only for the two EcoOils domains, owner full access 60 days / others 30, Access tab; paste this whole file, then Deploy > Manage deployments > pencil > New version)
+// CODE.GS VERSION 4.1 - 2026-12-19 (notice emails switchable: Script Property EMAILS_OFF; was 4.0 email + PIN sign-in, view-only for the two EcoOils domains, owner full access 60 days / others 30, Access tab; paste this whole file, then Deploy > Manage deployments > pencil > New version)
 /**
  * Mentari HSSE Tracker — Google Sheets backend
  * ---------------------------------------------
@@ -350,7 +350,7 @@ function _accessSave(actor, e) {
   if (e.notify === true && e.view === true && MailApp.getRemainingDailyQuota() > 3) {
     try {
       var what = ["view the tracker"].concat(e.log === true || e.publish === true ? ["log month data"] : []).concat(e.publish === true ? ["publish and approve"] : []).concat(e.manage === true ? ["manage access"] : []);
-      MailApp.sendEmail({ to: em, subject: "You now have access to the HSSE Performance Tracker",
+      sendNotice_({ to: em, subject: "You now have access to the HSSE Performance Tracker",
         body: "You can " + what.join(", ") + ".\n\nOpen: " + TRACKER_URL + "\n\nSign in with this email address. The first time you will get a code by email and then choose a " + PIN_LEN + "-digit PIN.\n\nThis is an automatic message. Please do not reply - this mailbox is not monitored.",
         name: "EcoOils HSSE Tracker (no reply)", noReply: true });
       mailed = true;
@@ -807,3 +807,9 @@ function doPost(e) {
     return _json({ ok: false, error: String(err) });
   }
 }
+
+/* ===== EMAILS SWITCH =====
+   Notices, digests and reminders are OFF unless Script Property EMAILS_OFF = no (Project Settings > Script properties).
+   PIN / OTP / login codes are never switched off, so "Forgot PIN" keeps working. */
+function emailsOff_() { try { return String(PropertiesService.getScriptProperties().getProperty('EMAILS_OFF') || 'yes').toLowerCase() !== 'no'; } catch (e) { return true; } }
+function sendNotice_() { if (emailsOff_()) { try { Logger.log('Notice email suppressed (EMAILS_OFF)'); } catch (e) {} return; } return MailApp.sendEmail.apply(MailApp, arguments); }
